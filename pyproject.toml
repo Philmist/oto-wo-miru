@@ -1,0 +1,15 @@
+[project]
+name = "llm-create-mv"
+version = "0.1.0"
+description = "音を視て曲を作るまで — 数式だけで合成した曲と、その解析データで描いたMV"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.14",
+    "matplotlib>=3.9",
+    "pillow>=11.0",
+    "moderngl>=5.12",
+]
+
+[tool.uv]
+package = false
