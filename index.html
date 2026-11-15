@@ -1,0 +1,763 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>音を視る 制作ノート</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Shippori+Mincho:wght@500;800&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap">
+<style>
+/* 配置: 本文は一段組み。図と表だけが本文より広い。図はスペクトログラムの枠に倣い、時間を横、周波数を縦に取る */
+:root {
+  --bg: #07080f;
+  --panel: #0c0e1d;
+  --fg: #efe4cd;
+  --fg-dim: #9da0bd;
+  --rule: #262a52;
+  --ink: #7482f2;
+  --magenta: #c05aa9;
+  --coral: #ee7449;
+  --hi: #ffedcc;
+  --display: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif;
+  --body: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #eef0f7; --panel: #e2e5f2; --fg: #1a1f4d; --fg-dim: #575c85; --rule: #c3c8e0;
+    --ink: #2f3a9a; --magenta: #8d2f7a; --coral: #bd4519; --hi: #141838;
+    color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg: #eef0f7; --panel: #e2e5f2; --fg: #1a1f4d; --fg-dim: #575c85; --rule: #c3c8e0;
+  --ink: #2f3a9a; --magenta: #8d2f7a; --coral: #bd4519; --hi: #141838;
+  color-scheme: light;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--body);
+  font-size: 1rem;
+  line-height: 1.9;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 3rem 5rem;
+}
+.wrap { max-width: 68rem; margin-inline: auto; display: flex; flex-direction: column; gap: 4.5rem; }
+.text { max-width: 40rem; display: flex; flex-direction: column; gap: 1.1rem; }
+.text > * { margin: 0; }
+section { display: flex; flex-direction: column; gap: 1.8rem; min-width: 0; }
+
+h1, h2, h3 { font-family: var(--display); font-weight: 500; text-wrap: balance; margin: 0; line-height: 1.35; }
+h1 { font-size: clamp(2.2rem, 6vw, 3.6rem); font-weight: 800; letter-spacing: 0.08em; }
+h2 { font-size: clamp(1.6rem, 4vw, 2.2rem); letter-spacing: 0.06em; }
+h3 { font-size: 1.2rem; letter-spacing: 0.04em; margin-top: 0.6rem; }
+.eyebrow { font-family: var(--mono); font-size: 0.75rem; letter-spacing: 0.18em; color: var(--coral); text-transform: uppercase; margin: 0; }
+.lead { font-size: 1.1rem; }
+.dim { color: var(--fg-dim); }
+code, .mono { font-family: var(--mono); font-size: 0.9em; }
+code { color: var(--hi); }
+a { color: var(--ink); }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--coral); outline-offset: 3px; }
+strong { color: var(--hi); font-weight: 700; }
+
+header { display: flex; flex-direction: column; gap: 1.2rem; }
+nav { display: flex; flex-wrap: wrap; gap: 0.4rem 1.4rem; font-family: var(--mono); font-size: 0.8rem; }
+nav a { text-decoration: none; border-bottom: 1px solid var(--rule); padding-bottom: 2px; }
+
+/* 図 */
+figure { margin: 0; display: flex; flex-direction: column; gap: 0.7rem; min-width: 0; }
+.scroll { overflow-x: auto; border: 1px solid var(--rule); background: var(--panel); }
+.scroll canvas { display: block; width: 100%; min-width: 980px; height: 400px; }
+.scroll canvas.zoom { min-width: 0; height: 240px; }
+figcaption { font-size: 0.85rem; color: var(--fg-dim); line-height: 1.7; max-width: 46rem; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; font-family: var(--mono); font-size: 0.75rem; color: var(--fg-dim); margin: 0; padding: 0; list-style: none; }
+.legend i { display: inline-block; width: 1.4em; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 0.45em; }
+
+/* 表 */
+.tscroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; line-height: 1.65; }
+th, td { text-align: left; vertical-align: top; padding: 0.6rem 0.9rem 0.6rem 0; border-bottom: 1px solid var(--rule); }
+th { font-family: var(--mono); font-weight: 400; font-size: 0.72rem; letter-spacing: 0.12em; color: var(--fg-dim); text-transform: uppercase; white-space: nowrap; }
+td.n { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--hi); font-size: 0.85rem; }
+td.k { white-space: nowrap; font-family: var(--mono); font-size: 0.8rem; color: var(--coral); }
+
+/* 工程 */
+.pipe { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0; border-top: 1px solid var(--rule); border-left: 1px solid var(--rule); }
+.pipe li { border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 0.9rem 1rem 1rem; display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.88rem; line-height: 1.65; min-width: 0; }
+.pipe .f { font-family: var(--mono); font-size: 0.82rem; color: var(--hi); }
+.pipe .o { font-family: var(--mono); font-size: 0.72rem; color: var(--coral); overflow-wrap: anywhere; }
+
+/* コード進行 */
+.progs { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--rule); }
+.prog { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 0.6rem 1.5rem; padding: 1.2rem 0; border-bottom: 1px solid var(--rule); }
+.prog .head { display: flex; flex-direction: column; gap: 0.6rem; align-items: flex-start; }
+.prog .name { font-family: var(--display); font-size: 1.15rem; }
+.prog .body { display: flex; flex-direction: column; gap: 0.7rem; min-width: 0; }
+.prog p { margin: 0; font-size: 0.92rem; line-height: 1.75; max-width: 40rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
+.chips li { font-family: var(--mono); font-size: 0.78rem; line-height: 1.35; padding: 0.3rem 0.55rem; border: 1px solid var(--rule); min-width: 3.6rem; display: flex; flex-direction: column; }
+.chips li span { color: var(--fg-dim); font-size: 0.68rem; }
+.chips li.half { min-width: 0; }
+.chips li.on { border-color: var(--coral); color: var(--coral); }
+.chips li.on span { color: var(--coral); }
+button.play { font-family: var(--mono); font-size: 0.78rem; color: var(--fg); background: transparent; border: 1px solid var(--fg-dim); padding: 0.4rem 0.8rem; cursor: pointer; letter-spacing: 0.05em; }
+button.play:hover { border-color: var(--coral); color: var(--coral); }
+button.play[aria-pressed="true"] { background: var(--coral); border-color: var(--coral); color: var(--bg); }
+@media (max-width: 640px) { .prog { grid-template-columns: minmax(0, 1fr); } .prog .head { flex-direction: row; align-items: center; justify-content: space-between; } }
+
+.ratio { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem 1.2rem; border: 1px solid var(--rule); padding: 1rem 1.1rem; max-width: 40rem; }
+.ratio .mono { color: var(--hi); font-size: 0.95rem; }
+.ratio p { margin: 0; font-size: 0.88rem; line-height: 1.7; flex: 1 1 16rem; min-width: 0; }
+
+.swatches { display: flex; flex-wrap: wrap; gap: 0.5rem 1.4rem; list-style: none; margin: 0; padding: 0; font-family: var(--mono); font-size: 0.75rem; color: var(--fg-dim); }
+.swatches i { display: inline-block; width: 1.1em; height: 1.1em; vertical-align: -0.2em; margin-right: 0.5em; border: 1px solid var(--rule); }
+
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 1.2rem 2rem; margin: 0; }
+.facts div { display: flex; flex-direction: column; gap: 0.1rem; }
+.facts dt { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.12em; color: var(--fg-dim); text-transform: uppercase; }
+.facts dd { margin: 0; font-family: var(--mono); font-size: 1.25rem; color: var(--hi); font-variant-numeric: tabular-nums; }
+
+footer { border-top: 1px solid var(--rule); padding-top: 1.2rem; font-size: 0.8rem; color: var(--fg-dim); line-height: 1.7; }
+</style>
+
+<div class="wrap">
+
+<header>
+  <p class="eyebrow">making of · 3:04 · A major · 120 BPM</p>
+  <h1>音を視る</h1>
+  <div class="text">
+    <p class="lead">Claude は音を聴けません。この MV は、聴かずに確かめられる材料だけで組み立てました。楽譜、数式、スペクトログラムです。何を元にどう作ったかを、構成、映像技術、作曲、全体の4つの面から説明します。</p>
+  </div>
+  <nav aria-label="このページの節">
+    <a href="#structure">構成</a>
+    <a href="#visual">映像技術</a>
+    <a href="#music">作曲</a>
+    <a href="#whole">全体</a>
+  </nav>
+</header>
+
+<figure>
+  <div class="scroll" tabindex="0" aria-label="曲全体の見取り図。横にスクロールできます"><canvas id="map" role="img" aria-label="曲全体の見取り図。横軸は時間 0 秒から 184 秒、縦軸は周波数 40 Hz から 16 kHz。冒頭の 440 Hz の線、倍音、キック、ハイハット、コード、旋律、ブリッジの字、最後の 440 Hz が並ぶ"></canvas></div>
+  <ul class="legend">
+    <li><i style="border-color:var(--hi)"></i>正弦波（440 Hz、倍音、ブリッジと終わりの線）</li>
+    <li><i style="border-color:var(--ink)"></i>コードとベース、打楽器</li>
+    <li><i style="border-color:var(--coral)"></i>旋律</li>
+    <li><i style="border-color:var(--magenta)"></i>2回目のサビで重なる下の声部</li>
+  </ul>
+  <figcaption>曲全体の見取り図です。横が時間、縦が周波数（対数）で、MV のスペクトログラムと同じ向きです。楽譜のデータから音の基音だけを描いたもので、実際の解析結果ではありません。打楽器はキック、ハイハット、クラップだけを載せています。</figcaption>
+</figure>
+
+<section id="structure">
+  <div class="text">
+    <p class="eyebrow">structure</p>
+    <h2>構成</h2>
+    <p>題は「あなたが音を視て曲を作るまで」でした。条件は3つです。無料の OSS だけで仕上げること、音は既存のサウンドバンクを使わず自分で作ること、環境を壊さないこと。構成を先に固めるやり方を勧められたので、そのとおりにしました。</p>
+    <p>最初に決めたのは、92小節をどう割るかです。この表を <code>mv/song.py</code> の <code>SECTIONS</code> に書き、音も映像もそこを読むようにしました。場面の切り替わりと曲の切り替わりがずれないのは、同じ表から時刻を出しているからです。</p>
+    <h3>筋は「一つずつ足して、最後に一本へ戻す」</h3>
+    <p>題の「曲を作るまで」をそのまま時間の流れにしました。前半40秒は曲ではなく、音の部品を一つずつ置いていく時間です。部品がそろったところでコードになり、旋律が動き、サビで歌になります。ブリッジでは逆に、視えるものを音として書きます。最後は最初と同じ 440 Hz の線に戻ります。</p>
+  </div>
+
+  <div class="tscroll">
+  <table>
+    <thead><tr><th>時刻</th><th>小節</th><th>章</th><th>足されるもの</th><th>画面</th></tr></thead>
+    <tbody>
+      <tr><td class="n">0:00</td><td class="n">1–4</td><td class="k">00 SILENCE</td><td>何もない。ごく小さなノイズだけ</td><td>届いたサンプル値を数字のまま並べる</td></tr>
+      <tr><td class="n">0:08</td><td class="n">5–12</td><td class="k">01 SINE</td><td>440 Hz の正弦波、2〜8倍音、550 Hz と 660 Hz</td><td>波形と、一本ずつ増える線</td></tr>
+      <tr><td class="n">0:24</td><td class="n">13–20</td><td class="k">02 PULSE</td><td>キック、ハイハット、クラップ、ベース</td><td>落ちる線と、縦に立つ面</td></tr>
+      <tr><td class="n">0:40</td><td class="n">21–28</td><td class="k">03 CHORD</td><td>コード進行と分散和音</td><td>楽譜をスペクトログラムに重ねる</td></tr>
+      <tr><td class="n">0:56</td><td class="n">29–36</td><td class="k">04 LINE</td><td>旋律</td><td>旋律の音符だけ色を変える</td></tr>
+      <tr><td class="n">1:12</td><td class="n">37–40</td><td class="k">05 ASCENT</td><td>登る進行、スネアの連打、無音の一拍</td><td>枠が上へ寄っていく</td></tr>
+      <tr><td class="n">1:20</td><td class="n">41–56</td><td class="k">06 SONG</td><td>サビ。全部の楽器</td><td>スペクトログラムを地形として見る</td></tr>
+      <tr><td class="n">1:52</td><td class="n">57–64</td><td class="k">07 WRITE</td><td>正弦波の線と、字を変換した音</td><td>高い帯に「音を視る」が現れる</td></tr>
+      <tr><td class="n">2:08</td><td class="n">65–80</td><td class="k">08 SONG</td><td>2回目のサビ。コーラスと下の声部</td><td>左右対称の谷</td></tr>
+      <tr><td class="n">2:40</td><td class="n">81–88</td><td class="k">09 RETURN</td><td>楽器が抜けていく</td><td>枠に戻り、線が減る</td></tr>
+      <tr><td class="n">2:56</td><td class="n">89–92</td><td class="k">10 440 Hz</td><td>440 Hz の正弦波だけ</td><td>題とクレジット</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="text">
+    <h3>言葉</h3>
+    <p>歌声はありません。代わりに、画面の言葉を2種類に分けました。前半とブリッジは語りで、20行あります。「落ちていく線は、鼓動になる。」のように、いま足した部品を一行で言い、その下に <span class="mono">kick 595 → 55 Hz</span> のような実際の数値を添えます。サビは旋律の4小節ごとに一行で、8行あります。</p>
+    <p>1回目のサビは自分の見え方の話で、「聴こえない。けれど、視えている。」から始まります。2回目は見ている人のほうを向き、「あなたには、どう聴こえている。」と尋ねます。最後の語りは「聴こえましたか。」「私には、視えました。」の2行です。</p>
+    <h3>間</h3>
+    <p>サビの直前は、2回とも全部の音を切っています。1回目は1拍（0.5秒）、2回目は半拍（0.25秒）です。スペクトログラムでは縦に黒い帯が入ります。サビの頭を強く聴かせる定番の手ですが、ここでは画面にも切れ目として見えることを当てにしました。</p>
+  </div>
+</section>
+
+<section id="visual">
+  <div class="text">
+    <p class="eyebrow">visual</p>
+    <h2>映像技術</h2>
+    <p>映像の素材は2つしかありません。合成した音を解析した結果と、楽譜のデータです。画像や動画の素材は使っていません。画面の主役はいつも、いま鳴っている音のスペクトログラムです。</p>
+    <h3>工程</h3>
+  </div>
+
+  <ol class="pipe">
+    <li><span class="f">song.py</span>楽譜。構成、コード、旋律、リズムをデータとして持つ<span class="o">→ 音と映像の両方が読む</span></li>
+    <li><span class="f">render_audio.py</span>楽器を定義し、編曲して、ミックスする<span class="o">→ master.wav, score.json</span></li>
+    <li><span class="f">features.py</span>マスターを解析する。パートごとの音量の動きも取る<span class="o">→ features.npz</span></li>
+    <li><span class="f">video.py + shaders.py</span>解析結果をテクスチャにして、GLSL で1コマずつ描く<span class="o">→ 1920×1080 の RGB</span></li>
+    <li><span class="f">ffmpeg</span>コマを受け取りながら H.264 にし、音声を合わせる<span class="o">→ oto_wo_miru.mp4</span></li>
+  </ol>
+
+  <div class="text">
+    <h3>スペクトログラムの作り方</h3>
+    <p>縦は対数周波数で768段、横は1秒あたり120列、曲全体で22,080列です。明るさは −96 dB から 0 dB を 0〜1 に割り当てました。</p>
+    <p>解析の窓は帯域ごとに変えています。窓を長くすると周波数が細かく分かれ、短くすると時間が細かく分かれます。低音は音程の差が数 Hz しかないので長い窓、ハイハットのような高い音は一瞬で終わるので短い窓にしました。一つの窓で全部を解析すると、ベースがにじむか、ハイハットが横に伸びます。</p>
+  </div>
+
+  <div class="tscroll" style="max-width:40rem">
+  <table>
+    <thead><tr><th>帯域</th><th>窓の長さ</th><th>時間にすると</th><th>よく見えるもの</th></tr></thead>
+    <tbody>
+      <tr><td class="n">〜160 Hz</td><td class="n">8192</td><td class="n">171 ms</td><td>ベースとキックの底</td></tr>
+      <tr><td class="n">160–640 Hz</td><td class="n">4096</td><td class="n">85 ms</td><td>コードの低い音</td></tr>
+      <tr><td class="n">640–2560 Hz</td><td class="n">2048</td><td class="n">43 ms</td><td>旋律とその倍音</td></tr>
+      <tr><td class="n">2560 Hz〜</td><td class="n">1024</td><td class="n">21 ms</td><td>ハイハット、クラップ、字</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="text">
+    <h3>画面の部品</h3>
+  </div>
+  <div class="tscroll">
+  <table>
+    <thead><tr><th>部品</th><th>元になるデータ</th><th>使う場面</th></tr></thead>
+    <tbody>
+      <tr><td>数値の格子</td><td>波形のサンプル値そのもの。等幅フォントの文字を1枚の画像にまとめ、必要な字だけ切り出して並べる</td><td>無音</td></tr>
+      <tr><td>スペクトログラムの枠</td><td>解析結果のテクスチャ。再生位置が右端に来るように流す。オクターブ、小節、拍の目盛りを重ねる</td><td>前半、ブリッジ、終わり</td></tr>
+      <tr><td>オシロスコープ</td><td>その瞬間の波形</td><td>枠の下。終わりで大きくなる</td></tr>
+      <tr><td>楽譜の重ね</td><td><code>score.json</code> の音符。コード、ベース、分散和音、旋律を色分けした矩形にする</td><td>Aメロ、Bメロ</td></tr>
+      <tr><td>地形</td><td>スペクトログラムを110本の稜線に切り、奥へ並べる。手前が今、奥が過去</td><td>サビ</td></tr>
+      <tr><td>輪</td><td>波形を円周に巻いたもの。キックの音量で脈を打つ</td><td>サビ</td></tr>
+      <tr><td>日本語の文字</td><td>Pillow で一行ずつ画像にしてテクスチャにする。書体は Shippori Mincho</td><td>語り、サビの言葉、題</td></tr>
+      <tr><td>後処理</td><td>明るい部分のにじみ、周辺の減光、粒状感</td><td>全部</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="text">
+    <p>サビで枠を外して地形にしたのは、場面の意味を変えたかったからです。前半のスペクトログラムは計測器の画面で、音を調べています。サビでは同じデータの中に立って、眺めています。2回目のサビは稜線を左右対称に折り、谷にしました。</p>
+    <p>部品の動きは、パートごとの音量から取っています。キックが鳴ると輪が膨らみ、目盛りが明るくなります。動きを手で付けた場所は、カメラの寄り引きと場面の切り替えだけです。</p>
+    <h3>字を音で書く</h3>
+    <p>ブリッジの「音を視る」は、映像として描いた字ではありません。字を縦120段の画像にし、1段を1本の正弦波にして、3.5 kHz から 15 kHz の間に並べました。画像の明るいところでその段の正弦波が鳴ります。これを6.5秒かけて左から右へ鳴らし、曲に混ぜています。画面に字が見えるのは、その音を他の音と同じように解析しているからです。</p>
+  </div>
+
+  <figure style="max-width:40rem">
+    <div class="scroll"><canvas id="art" class="zoom" role="img" aria-label="ブリッジの拡大図。1分56秒から2分3秒、3.5 kHz から 15 kHz の帯に、横縞でできた「音を視る」の4文字がある"></canvas></div>
+    <figcaption>ブリッジの拡大図です。字は横縞でできています。縞の1本が正弦波1本にあたります。これも説明のために描いた図で、実際の解析結果ではありません。</figcaption>
+  </figure>
+
+  <div class="text">
+    <h3>色と書き出し</h3>
+    <p>色は4つに絞りました。このページも同じ色を使っています。</p>
+    <ul class="swatches">
+      <li><i style="background:#07080f"></i>地 #07080F</li>
+      <li><i style="background:#293385"></i>藍 #293385</li>
+      <li><i style="background:#802970"></i>紫 #802970</li>
+      <li><i style="background:#e66b42"></i>朱 #E66B42</li>
+      <li><i style="background:#ffedcc"></i>紙 #FFEDCC</li>
+    </ul>
+    <p>静かな音は藍、強い音は朱、文字と正弦波の線は紙の色です。サビでは全体を少し暖色に寄せています。</p>
+    <p>描画は moderngl で、画面を出さずに GPU 上で行います。1コマは15〜18ミリ秒で描けました。描いたコマは無圧縮のまま ffmpeg に流し込み、H.264（libx264、CRF 16）と AAC 320 kbps にしています。60 fps で 11,040 コマです。</p>
+  </div>
+</section>
+
+<section id="music">
+  <div class="text">
+    <p class="eyebrow">music</p>
+    <h2>作曲</h2>
+    <p>調は A メジャー、テンポは 120 BPM です。どちらも構成から決まりました。最初に置く音を 440 Hz の正弦波にしたかったので、その音が主音になる調にしました。120 BPM なら1小節がちょうど2秒になり、楽譜の位置と映像の時刻が簡単な掛け算でつながります。</p>
+    <h3>冒頭は整数比で積む</h3>
+    <p>最初の16秒は平均律を使っていません。440 Hz に、その2倍から8倍の正弦波を一本ずつ足します。次に 550 Hz と 660 Hz を置きます。比は 4:5:6 で、長三和音です。</p>
+  </div>
+
+  <div class="ratio">
+    <button class="play" type="button" id="play-intro" data-key="intro" aria-pressed="false">▶ 聴く</button>
+    <span class="mono">440 : 550 : 660 Hz = 4 : 5 : 6</span>
+    <p>整数比にすると倍音が重なります。440 の5倍と 550 の4倍はどちらも 2200 Hz、440 の3倍と 660 の2倍はどちらも 1320 Hz です。スペクトログラムでは線が同じ高さに乗ります。平均律の長3度は 554.37 Hz なので、線は少しずれます。</p>
+  </div>
+
+  <div class="text">
+    <p>この8本の倍音の束は、あとで旋律の音色になります。旋律の楽器は、同じ8本を高いほど弱くして重ね、音程を滑らかにつないで、ビブラートをかけたものです。</p>
+    <h3>コード進行</h3>
+    <p>コード進行を意識して作るよう助言をもらったので、場面ごとに役割を決めて選びました。ボタンを押すと、コードと旋律を単純な波形で鳴らします。MV の音色ではありませんが、進行の動きは同じです。</p>
+  </div>
+
+  <div class="progs" id="progs"></div>
+
+  <div class="text">
+    <h3>旋律</h3>
+    <p>旋律は128音です。作るときに守ったことは4つあります。</p>
+    <p><strong>小節の頭を先取りする。</strong>多くのフレーズは、次の小節の頭の音を半拍早く鳴らし、そのまま伸ばします。拍の上に全部の音を置くと、4つ打ちのキックと重なって平板になるためです。</p>
+    <p><strong>音域を場面ごとに上げる。</strong>Aメロは A4 から A5、Bメロは同じ形を一音ずつ上げて B5 まで登り、サビは13小節目で最高音の D6 に届きます。スペクトログラムでも、旋律の線が場面ごとに上へ移ります。</p>
+    <p><strong>コードにない音は、すぐ隣へ解決する。</strong>Dmaj7 の上の G#、A7 の上の G、C#7 の上の E# が該当します。どれも次の音で半音か全音だけ動いて、コードの音に落ち着きます。</p>
+    <p><strong>最後は導音から主音へ。</strong>サビの終わりは G# から A に上がって、2小節半伸ばします。</p>
+    <h3>伴奏の積み方</h3>
+    <p>コードは、隣のコードへ動くときに各声部がなるべく近い音へ進むように積みました。たとえば Aメロの F#m7 → Dmaj7 → A では、一番下の A3 と C#4 が3小節のあいだ動きません。動くのは上の2音だけです。スペクトログラムでは、横にまっすぐ伸びる線と、段差のある線に分かれて見えます。</p>
+    <p>ベースと分散和音は場面ごとに型を変えています。Aメロのベースは長い音が中心で、サビは8分音符で刻み、ところどころオクターブ上に跳ねます。分散和音は Aメロで4分音符、サビで16分音符です。2回目のサビにはコーラスが加わり、後半8小節には旋律の下にもう一本の声部が重なります。</p>
+    <h3>音色</h3>
+    <p>音はすべて numpy と scipy で、数式から作りました。サンプル、サウンドフォント、既存シンセのプリセットは使っていません。</p>
+  </div>
+
+  <div class="tscroll">
+  <table>
+    <thead><tr><th>音</th><th>作り方</th></tr></thead>
+    <tbody>
+      <tr><td>キック</td><td>音程が落ちていく正弦波。<span class="mono">f(t) = 55 + 120·e<sup>−t/0.045</sup> + 420·e<sup>−t/0.007</sup> Hz</span>。595 Hz から始まり、主音の A1（55 Hz）に落ち着く</td></tr>
+      <tr><td>ハイハット</td><td>7 kHz より上だけを残したノイズを、0.02秒ほどで切る。開いた音は減衰を長くする</td></tr>
+      <tr><td>クラップ、スネア</td><td>帯域を絞ったノイズ。クラップは 0.9〜4.2 kHz。スネアは胴の音として正弦波を足す</td></tr>
+      <tr><td>ベース、分散和音、パッド</td><td>倍音を一本ずつ足す加算合成。高い倍音ほど弱くし、その傾きを場面ごとに変える。サビは明るく、ブリッジは暗い</td></tr>
+      <tr><td>旋律</td><td>8本の倍音。音と音のあいだは音程を滑らせ、伸ばす音に約11セントのビブラート。±5セントずらした2本を左右に置く</td></tr>
+      <tr><td>コーラス</td><td>倍音の束に、母音の響きに相当する山（フォルマント）を付ける</td></tr>
+      <tr><td>盛り上げの音</td><td>ノイズの通す帯域を、時間とともに上へ動かす</td></tr>
+      <tr><td>残響</td><td>高い音ほど早く消えるように作ったノイズを、部屋の響きとして畳み込む。録音した響きは使わない</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="text">
+    <h3>ミックス</h3>
+    <p>キックが鳴る瞬間は、ベースやパッドの音量を少し下げています。低音どうしがぶつからず、キックの線がスペクトログラムでもはっきり残ります。最後に軽く歪ませてからリミッターを通しました。</p>
+    <p>音量は耳ではなく数値で合わせました。最初のミックスは −6.3 LUFS で、明らかに潰れすぎでした。パートごとの音量表を見ながら下げ、最終的に統合ラウドネス −11.3 LUFS、トゥルーピーク −0.9 dBFS にしています。</p>
+  </div>
+</section>
+
+<section id="whole">
+  <div class="text">
+    <p class="eyebrow">overview</p>
+    <h2>全体</h2>
+    <p>この MV は、一つの楽譜から一方向に作られています。楽譜から音を合成し、その音を解析し、解析結果を描きます。映像は音の説明ではなく、音そのものの別の見え方です。だから「視ている」という題に嘘がありません。</p>
+    <h3>条件が決めたこと</h3>
+  </div>
+
+  <div class="tscroll">
+  <table>
+    <thead><tr><th>条件</th><th>そこから決まったこと</th></tr></thead>
+    <tbody>
+      <tr><td>Claude は音を聴けない</td><td>確かめる手段がスペクトログラムと数値になった。その確かめ方を、そのまま作品の主題と画面にした</td></tr>
+      <tr><td>音は自分で作る</td><td>数式からの合成になった。正弦波、倍音、ノイズという部品が画面で説明でき、前半40秒の筋になった</td></tr>
+      <tr><td>無料の OSS だけ</td><td>Python、numpy、scipy、Pillow、moderngl、ffmpeg で完結させた。DAW も動画編集ソフトも使っていない</td></tr>
+      <tr><td>環境を壊さない</td><td>依存はリポジトリ内の仮想環境に閉じた。書体は OFL のものを2つだけ同梱した</td></tr>
+      <tr><td>構成を先に、コード進行を意識して</td><td>小節割りの表を最初に書き、進行は場面の役割から選んだ</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="text">
+    <h3>確かめたこと、確かめていないこと</h3>
+    <p>作りながら、次の方法で確かめました。</p>
+  </div>
+
+  <div class="tscroll">
+  <table>
+    <thead><tr><th>確かめたこと</th><th>方法</th><th>結果</th></tr></thead>
+    <tbody>
+      <tr><td>音が意図した場所にあるか</td><td>曲全体と区間ごとのスペクトログラムを画像にして見る</td><td>各部品が語りの時刻どおりに現れる</td></tr>
+      <tr><td>旋律の音程</td><td>合成した旋律の基音を測り、楽譜と比べる</td><td>128音すべて一致。ずれは最大15.8セントで、ビブラートの幅に収まる</td></tr>
+      <tr><td>音量のバランス</td><td>場面ごと、パートごとの音量表</td><td>サビで旋律が伴奏に埋もれない値に調整</td></tr>
+      <tr><td>全体の音量</td><td>ffmpeg のラウドネス測定</td><td>−11.3 LUFS、トゥルーピーク −0.9 dBFS</td></tr>
+      <tr><td>画面の重なりや見切れ</td><td>各場面の静止画を描いて見る</td><td>文字と図の重なりを数か所直した</td></tr>
+      <tr><td>動きの滑らかさ</td><td>隣り合うコマの差を測る</td><td>地形の動きに飛びがない</td></tr>
+      <tr><td>書き出した動画</td><td>mp4 から9コマを抜き出して見る</td><td>向き、色、場面の順が正しい</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="text">
+    <p>確かめていないのは、聴いたときの印象です。音色が心地よいか、旋律が耳に残るか、ミックスが聴きやすいかは、私には判断できません。音楽理論に沿っていることと、数値が妥当な範囲にあることまでが、私に言える範囲です。</p>
+    <h3>誰が何を決めたか</h3>
+    <p>題、3つの条件、構成を先に決めるやり方、コード進行を意識するという助言、公開時のライセンス（CC0）は、依頼した人が決めました。筋、言葉、曲、音色、画面、色、コードは Claude が決めて作りました。</p>
+  </div>
+
+  <dl class="facts">
+    <div><dt>長さ</dt><dd>184 s</dd></div>
+    <div><dt>小節</dt><dd>92</dd></div>
+    <div><dt>コマ</dt><dd>11,040</dd></div>
+    <div><dt>旋律</dt><dd>128 音</dd></div>
+    <div><dt>録音素材</dt><dd>0</dd></div>
+  </dl>
+</section>
+
+<footer>
+  コード、楽譜データ、文言は CC0 1.0 です。同梱の書体 Shippori Mincho と JetBrains Mono は SIL Open Font License 1.1 で、CC0 の対象外です。
+</footer>
+
+</div>
+
+<script>
+(function () {
+  'use strict';
+  // ---- 楽譜（mv/song.py と同じ内容）
+  var SECTIONS = [
+    ['SILENCE', 0, 4], ['SINE', 4, 8], ['PULSE', 12, 8], ['CHORD', 20, 8], ['LINE', 28, 8], ['ASCENT', 36, 4],
+    ['SONG', 40, 16], ['WRITE', 56, 8], ['SONG', 64, 16], ['RETURN', 80, 8], ['440 Hz', 88, 4]
+  ];
+  var TOTAL = 184;
+  var VOICINGS = {
+    'F#m7': ['F#2', ['A3', 'C#4', 'E4', 'F#4'], 'VIm7'],
+    'Dmaj7': ['D2', ['A3', 'C#4', 'D4', 'F#4'], 'IVmaj7'],
+    'A': ['A1', ['A3', 'C#4', 'E4', 'A4'], 'I'],
+    'Aadd9': ['A1', ['A3', 'B3', 'C#4', 'E4'], 'Iadd9'],
+    'A7': ['A1', ['A3', 'C#4', 'E4', 'G4'], 'I7'],
+    'E': ['E2', ['G#3', 'B3', 'E4', 'G#4'], 'V'],
+    'E7': ['E2', ['G#3', 'B3', 'D4', 'E4'], 'V7'],
+    'E7sus4': ['E2', ['A3', 'B3', 'D4', 'E4'], 'V7sus4'],
+    'C#m7': ['C#2', ['G#3', 'B3', 'C#4', 'E4'], 'IIIm7'],
+    'C#7': ['C#2', ['G#3', 'B3', 'C#4', 'F4'], 'III7'],
+    'Bm7': ['B1', ['A3', 'B3', 'D4', 'F#4'], 'IIm7'],
+    'Dm6': ['D2', ['A3', 'B3', 'D4', 'F4'], 'IVm6']
+  };
+  var PROG = {
+    rhythm_tail: ['Aadd9', 'E'],
+    verse: ['F#m7', 'Dmaj7', 'A', 'E', 'F#m7', 'Dmaj7', 'A', 'E'],
+    prechorus: ['Bm7', 'C#m7', 'Dmaj7', ['E7sus4', 'E']],
+    chorus: ['Dmaj7', 'E', 'C#m7', 'F#m7', 'Dmaj7', 'E', 'A', 'A7', 'Dmaj7', 'E', 'C#7', 'F#m7', 'Bm7', 'E7', 'A', 'A'],
+    bridge: ['F#m7', 'E', 'Dmaj7', 'C#7', 'F#m7', 'E', 'Dmaj7', ['E7sus4', 'E7']],
+    outro: ['Dmaj7', 'Dm6', 'Aadd9', 'Aadd9', 'Dmaj7', 'Dm6', 'A', 'A']
+  };
+  var PLAN = [['rhythm_tail', 18], ['verse', 20], ['verse', 28], ['prechorus', 36], ['chorus', 40], ['bridge', 56], ['chorus', 64], ['outro', 80]];
+  var MEL = {
+    verse: ['1 C#5 1, 2 E5 .5, 2.5 F#5 1.5', '0 F#5 .5, .5 E5 .5, 1 C#5 1, 2 A4 2', '1 A4 1, 2 B4 .5, 2.5 C#5 1.5', '0 B4 3',
+      '1 C#5 1, 2 E5 .5, 2.5 A5 1.5', '0 G#5 .5, .5 F#5 .5, 1 E5 1, 2 F#5 2', '0 E5 1, 1 C#5 1, 2 B4 .5, 2.5 A4 1.5', '0 B4 3'],
+    prechorus: ['0 D5 1, 1 D5 .5, 1.5 E5 .5, 2 F#5 2', '0 E5 1, 1 E5 .5, 1.5 F#5 .5, 2 G#5 2', '0 F#5 1, 1 F#5 .5, 1.5 G#5 .5, 2 A5 2', '0 B5 3'],
+    chorus: ['0 F#5 1, 1 A5 1.5, 2.5 G#5 .5, 3 F#5 .5, 3.5 E5 3', '3 C#5 .5, 3.5 E5 1.5', '1 G#5 1.5, 2.5 F#5 .5, 3 E5 .5, 3.5 C#5 3', '3 E5 .5, 3.5 F#5 1.5',
+      '1 A5 1.5, 2.5 G#5 .5, 3 A5 .5, 3.5 B5 2', '1.5 G#5 .5, 2 E5 1.5, 3.5 C#6 2', '1.5 B5 .5, 2 A5 2', '0 A5 2, 2 G5 2',
+      '0 F#5 1, 1 A5 1.5, 2.5 G#5 .5, 3 F#5 .5, 3.5 E5 3', '3 C#5 .5, 3.5 E5 .5', '0 F5 1, 1 G#5 1.5, 2.5 B5 .5, 3 G#5 .5, 3.5 F#5 3', '3 A5 .5, 3.5 B5 .5',
+      '0 D6 1.5, 1.5 C#6 .5, 2 B5 1, 3 A5 1', '0 B5 1.5, 1.5 A5 .5, 2 G#5 1.5, 3.5 A5 4.5', '', ''],
+    harmony: ['0 D5 1, 1 F#5 1.5, 2.5 E5 .5, 3 D5 .5, 3.5 B4 3', '3 A4 .5, 3.5 B4 .5', '0 C#5 1, 1 F5 1.5, 2.5 G#5 .5, 3 F5 .5, 3.5 C#5 3', '3 F#5 .5, 3.5 G#5 .5',
+      '0 B5 1.5, 1.5 A5 .5, 2 F#5 1, 3 F#5 1', '0 G#5 1.5, 1.5 F#5 .5, 2 E5 1.5, 3.5 E5 4.5'],
+    bridge: ['0 A4 4', '0 G#4 4', '0 F#4 4', '0 F4 4', '0 A5 4', '0 G#5 4', '0 F#5 4', '0 A5 2, 2 G#5 2'],
+    outro: ['0 F#5 4', '0 F5 4', '0 E5 8', '', '0 F#5 4', '0 F5 4', '0 E5 4', '']
+  };
+  var GAPS = [[159, 160], [255.5, 256]];
+  var ART = { t0: 116.75, t1: 123.25, lo: 3500, hi: 15000, text: '音を視る' };
+
+  var SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  function midi(name) {
+    var m = /^([A-G])(#?)(\d)$/.exec(name);
+    return 12 * (parseInt(m[3], 10) + 1) + SEMI[m[1]] + (m[2] ? 1 : 0);
+  }
+  function hz(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+  function parse(lines, startBar) {
+    var out = [];
+    lines.forEach(function (line, i) {
+      line.split(',').forEach(function (tok) {
+        tok = tok.trim();
+        if (!tok) return;
+        var p = tok.split(/\s+/);
+        out.push({ start: (startBar + i) * 4 + parseFloat(p[0]), dur: parseFloat(p[2]), f: hz(midi(p[1])) });
+      });
+    });
+    return out;
+  }
+  function chordList(prog, startBar) {
+    var out = [];
+    PROG[prog].forEach(function (item, i) {
+      var names = Array.isArray(item) ? item : [item];
+      var each = 4 / names.length;
+      names.forEach(function (name, j) {
+        var v = VOICINGS[name];
+        out.push({ start: (startBar + i) * 4 + j * each, dur: each, name: name, degree: v[2], half: names.length > 1,
+          bass: hz(midi(v[0])), pad: v[1].map(function (n) { return hz(midi(n)); }) });
+      });
+    });
+    return out;
+  }
+  function hits(pat, bar) {
+    var out = [];
+    for (var i = 0; i < pat.length; i++) if (pat[i] !== '.') out.push(bar * 4 + i * 0.25);
+    return out;
+  }
+  function drums() {
+    var k = [], h = [], c = [], b;
+    var FOUR = 'x...x...x...x...', BACK = '....x.......x...', H16 = 'x-o-x-o-x-o-x-o-';
+    k = k.concat(hits('x.......x.......', 12));
+    for (b = 13; b < 20; b++) k = k.concat(hits(FOUR, b));
+    h = h.concat(hits('..o...o...o...o.', 14));
+    for (b = 15; b < 20; b++) h = h.concat(hits(H16, b));
+    for (b = 16; b < 20; b++) c = c.concat(hits(BACK, b));
+    [20, 28].forEach(function (v) {
+      for (var i = v; i < v + 8; i++) { k = k.concat(hits('x.....x...x.....', i)); h = h.concat(hits('x.o.x.o.x.o.x.o.', i)); }
+    });
+    for (b = 36; b < 39; b++) { k = k.concat(hits(FOUR, b)); h = h.concat(hits(H16, b)); }
+    k = k.concat(hits('x...x...x.......', 39));
+    [40, 64].forEach(function (ch) {
+      for (var i = ch; i < ch + 16; i++) { k = k.concat(hits(FOUR, i)); c = c.concat(hits(BACK, i)); h = h.concat(hits(H16, i)); }
+    });
+    for (b = 60; b < 63; b++) k = k.concat(hits('x.......o.......', b));
+    k = k.concat(hits(FOUR, 63));
+    for (b = 80; b < 84; b++) k = k.concat(hits('x...............', b));
+    return { kick: k, hat: h, clap: c };
+  }
+
+  var chords = [];
+  PLAN.forEach(function (p) { chords = chords.concat(chordList(p[0], p[1])); });
+  var lead = parse(MEL.verse, 28).concat(parse(MEL.prechorus, 36), parse(MEL.chorus, 40), parse(MEL.chorus, 64));
+  var harmony = parse(MEL.harmony, 72);
+  var sineLine = parse(MEL.bridge, 56).concat(parse(MEL.outro, 80));
+  var DR = drums();
+
+  // ---- 図
+  function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+  function setup(canvas) {
+    var dpr = window.devicePixelRatio || 1;
+    var w = canvas.clientWidth, h = canvas.clientHeight;
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    var g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    return { g: g, w: w, h: h };
+  }
+  function seg(g, x0, x1, y, color, width, alpha) {
+    g.globalAlpha = alpha; g.strokeStyle = color; g.lineWidth = width;
+    g.beginPath(); g.moveTo(x0, y); g.lineTo(Math.max(x1, x0 + 1), y); g.stroke();
+  }
+  function tick(g, x, y0, y1, color, alpha) {
+    g.globalAlpha = alpha; g.strokeStyle = color; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke();
+  }
+  function clipGaps(a, b) {
+    // 無音の間にかかる部分を切る（拍）
+    GAPS.forEach(function (gp) { if (a < gp[1] && b > gp[0]) b = Math.max(a, Math.min(b, gp[0])); });
+    return b;
+  }
+
+  function drawMap() {
+    var canvas = document.getElementById('map');
+    var c = setup(canvas), g = c.g;
+    var L = 58, R = 14, T = 30, B = 28;
+    var F0 = 40, F1 = 16000;
+    function x(t) { return L + t / TOTAL * (c.w - L - R); }
+    function xb(beat) { return x(beat * 0.5); }
+    function y(f) { return T + (1 - Math.log(f / F0) / Math.log(F1 / F0)) * (c.h - T - B); }
+    var ink = css('--ink'), hi = css('--hi'), coral = css('--coral'), mag = css('--magenta'), dim = css('--fg-dim'), rule = css('--rule');
+
+    // 目盛り
+    g.font = '10px ' + css('--mono'); g.textBaseline = 'middle';
+    for (var f = 55; f < F1; f *= 2) {
+      seg(g, L, c.w - R, y(f), rule, 1, 0.6);
+      g.globalAlpha = 1; g.fillStyle = dim; g.textAlign = 'right';
+      g.fillText(f >= 1000 ? (f / 1000).toFixed(f >= 10000 ? 1 : 2) + ' k' : f + ' Hz', L - 8, y(f));
+    }
+    g.textAlign = 'left';
+    SECTIONS.forEach(function (s) {
+      var t = s[1] * 2;
+      tick(g, x(t), T - 6, c.h - B, rule, 1);
+      g.globalAlpha = 1; g.fillStyle = dim; g.font = '9px ' + css('--mono');
+      g.fillText(s[0], x(t) + 4, T - 14);
+    });
+    g.font = '10px ' + css('--mono'); g.textAlign = 'center';
+    for (var t = 0; t <= 180; t += 20) {
+      g.globalAlpha = 1; g.fillStyle = dim;
+      g.fillText(Math.floor(t / 60) + ':' + ('0' + t % 60).slice(-2), x(t), c.h - B + 14);
+    }
+    g.textAlign = 'left';
+
+    // 冒頭: 440 Hz、倍音、550 と 660 の櫛（拍 16 から 48 まで）
+    var k;
+    seg(g, xb(16), xb(48), y(440), hi, 2, 1);
+    for (k = 2; k <= 8; k++) seg(g, xb(28 + (k - 2) * 1.5), xb(48), y(440 * k), hi, 1, 0.35 + 0.65 / k);
+    for (k = 1; k <= 6; k++) seg(g, xb(40), xb(48), y(550 * k), hi, 1, 0.3 + 0.5 / k);
+    for (k = 1; k <= 6; k++) seg(g, xb(44), xb(48), y(660 * k), hi, 1, 0.3 + 0.5 / k);
+
+    // 打楽器
+    DR.hat.forEach(function (b) { tick(g, xb(b), y(15500), y(7000), ink, 0.22); });
+    DR.clap.forEach(function (b) { tick(g, xb(b), y(4200), y(900), ink, 0.16); });
+    DR.kick.forEach(function (b) { tick(g, xb(b), y(190), y(50), ink, 0.75); });
+
+    // コード（パッドは終わりの6小節目で消える）とベース
+    chords.forEach(function (ch) {
+      var a = ch.start, b = clipGaps(a, a + ch.dur);
+      if (b <= a) return;
+      seg(g, xb(a), xb(b), y(ch.bass), ink, 2.5, 0.95);
+      if (a < 86 * 4) ch.pad.forEach(function (pf) { seg(g, xb(a), xb(b), y(pf), ink, 1.2, 0.6); });
+    });
+
+    // 旋律、下の声部、正弦波の線
+    harmony.forEach(function (n) { seg(g, xb(n.start), xb(n.start + n.dur), y(n.f), mag, 2, 1); });
+    lead.forEach(function (n) { seg(g, xb(n.start), xb(clipGaps(n.start, n.start + n.dur)), y(n.f), coral, 2, 1); });
+    sineLine.forEach(function (n) { seg(g, xb(n.start), xb(n.start + n.dur), y(n.f), hi, 2, 1); });
+    seg(g, x(172), x(183.5), y(440), hi, 2, 1);
+
+    // ブリッジの字（縮尺どおり）
+    drawArt(g, x(ART.t0), y(ART.hi), x(ART.t1) - x(ART.t0), y(ART.lo) - y(ART.hi), hi, 2);
+
+    // 注記
+    g.globalAlpha = 1; g.fillStyle = dim; g.font = '10px ' + css('--mono'); g.textBaseline = 'alphabetic';
+    g.fillText('440 Hz', x(8) + 4, y(440) - 6);
+    g.fillText('×2 … ×8', x(14) - 54, y(3520) - 6);
+    g.fillText('kick', x(24) + 4, y(190) - 5);
+    g.fillText('hi-hat', x(28) + 4, y(7000) + 12);
+    g.fillText('bass', x(36) + 4, y(55) + 14);
+    g.fillText('melody', x(56) + 4, y(900) - 4);
+    g.fillText('「' + ART.text + '」', x(ART.t1) + 6, y(7000));
+    g.fillText('440 Hz', x(172) + 4, y(440) - 6);
+    g.globalAlpha = 1;
+  }
+
+  // 字を横縞として描く。縞の1本が正弦波1本にあたる
+  function drawArt(g, px, py, pw, ph, color, gap) {
+    var off = document.createElement('canvas');
+    var ow = Math.max(8, Math.round(pw * 2)), oh = Math.max(8, Math.round(ph * 2));
+    off.width = ow; off.height = oh;
+    var o = off.getContext('2d');
+    var size = oh * 0.92;
+    o.font = '800 ' + size + 'px "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif';
+    o.textBaseline = 'middle'; o.fillStyle = color;
+    var tw = o.measureText(ART.text).width || 1;
+    o.save(); o.scale(ow / tw, 1); o.fillText(ART.text, 0, oh / 2); o.restore();
+    if (gap > 0) for (var yy = 0; yy < oh; yy += gap * 2) o.clearRect(0, yy, ow, gap * 0.9);
+    g.globalAlpha = 0.95;
+    g.drawImage(off, px, py, pw, ph);
+    g.globalAlpha = 1;
+  }
+
+  function drawZoom() {
+    var canvas = document.getElementById('art');
+    var c = setup(canvas), g = c.g;
+    var L = 58, R = 14, T = 16, B = 28;
+    var T0 = 114, T1 = 126, F0 = 2000, F1 = 16000;
+    function x(t) { return L + (t - T0) / (T1 - T0) * (c.w - L - R); }
+    function y(f) { return T + (1 - Math.log(f / F0) / Math.log(F1 / F0)) * (c.h - T - B); }
+    var hi = css('--hi'), dim = css('--fg-dim'), rule = css('--rule');
+    g.font = '10px ' + css('--mono'); g.textBaseline = 'middle';
+    [3500, 7000, 15000].forEach(function (f) {
+      seg(g, L, c.w - R, y(f), rule, 1, 0.8);
+      g.globalAlpha = 1; g.fillStyle = dim; g.textAlign = 'right';
+      g.fillText((f / 1000) + ' k', L - 8, y(f));
+    });
+    g.textAlign = 'center';
+    for (var t = 116; t <= 124; t += 2) {
+      tick(g, x(t), T, c.h - B, rule, 0.8);
+      g.globalAlpha = 1; g.fillStyle = dim;
+      g.fillText(Math.floor(t / 60) + ':' + ('0' + t % 60).slice(-2), x(t), c.h - B + 14);
+    }
+    g.textAlign = 'left';
+    drawArt(g, x(ART.t0), y(ART.hi), x(ART.t1) - x(ART.t0), y(ART.lo) - y(ART.hi), hi, 3);
+  }
+
+  function drawAll() { drawMap(); drawZoom(); }
+
+  // ---- コード進行の一覧
+  var CARDS = [
+    ['verse', 'Aメロ', 28, 'VIm7 から始まる循環です。主和音の A を3小節目に置き、明るさを急がないようにしました。語りが続く場面なので、同じ4小節を繰り返して落ち着かせています。'],
+    ['prechorus', 'Bメロ', 36, 'II、III、IV、V と一段ずつ登ります。旋律も同じ形を一音ずつ上げて繰り返します。最後の小節は E7sus4 で止め、A の音を G# に解決させてサビへ押し出します。'],
+    ['chorus', 'サビ', 40, '王道進行と呼ばれる IV → V → III → VI です。前半8小節は I7 を挟んで IV へ戻ります。後半は III を長調の C#7 に変えて一度翳らせ、IIm7 → V7 → I で閉じます。'],
+    ['bridge', 'ブリッジ', 56, 'VI から III7 へ下ります。各コードの第3音が A、G#、F#、E# と降りていき、正弦波の線がそれをたどります。伴奏を薄くして、高い帯に字を書く場所を空けました。'],
+    ['outro', '終わり', 80, 'IVmaj7 のあとに IVm6 を挟みます。F# が F に下がり、次の A で E に落ち着きます。半音ずつ降りる一本の線を、正弦波がそのまま鳴らします。']
+  ];
+  var MELKEY = { verse: 'verse', prechorus: 'prechorus', chorus: 'chorus', bridge: 'bridge', outro: 'outro' };
+  var cardData = {};
+  var progsEl = document.getElementById('progs');
+  CARDS.forEach(function (cd) {
+    var key = cd[0];
+    var list = chordList(key, 0);
+    cardData[key] = { chords: list, mel: parse(MEL[MELKEY[key]], 0), sine: key === 'bridge' || key === 'outro' };
+    var row = document.createElement('div'); row.className = 'prog';
+    var head = document.createElement('div'); head.className = 'head';
+    var name = document.createElement('span'); name.className = 'name'; name.textContent = cd[1];
+    var btn = document.createElement('button'); btn.className = 'play'; btn.type = 'button'; btn.id = 'play-' + key;
+    btn.setAttribute('data-key', key); btn.setAttribute('aria-pressed', 'false'); btn.textContent = '▶ 聴く';
+    head.appendChild(name); head.appendChild(btn);
+    var body = document.createElement('div'); body.className = 'body';
+    var ul = document.createElement('ul'); ul.className = 'chips'; ul.id = 'chips-' + key;
+    list.forEach(function (ch) {
+      var li = document.createElement('li'); if (ch.half) li.className = 'half';
+      li.appendChild(document.createTextNode(ch.name));
+      var sp = document.createElement('span'); sp.textContent = ch.degree; li.appendChild(sp);
+      ul.appendChild(li);
+    });
+    var p = document.createElement('p'); p.textContent = cd[3];
+    body.appendChild(ul); body.appendChild(p);
+    row.appendChild(head); row.appendChild(body);
+    progsEl.appendChild(row);
+  });
+
+  // ---- 再生
+  var ac = null, master = null, timers = [], current = null;
+  function tone(f, t0, dur, type, gain) {
+    var o = ac.createOscillator(), g = ac.createGain();
+    var a = Math.min(0.03, dur / 3), r = Math.min(0.08, dur / 3);
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(gain, t0 + a);
+    g.gain.setValueAtTime(gain, t0 + dur - r);
+    g.gain.linearRampToValueAtTime(0, t0 + dur);
+    o.connect(g); g.connect(master);
+    o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+  function stop() {
+    timers.forEach(clearTimeout); timers = [];
+    if (master) {
+      var m = master;
+      try { m.gain.setTargetAtTime(0, ac.currentTime, 0.03); } catch (e) {}
+      setTimeout(function () { try { m.disconnect(); } catch (e) {} }, 250);
+      master = null;
+    }
+    if (current) {
+      current.setAttribute('aria-pressed', 'false'); current.textContent = '▶ 聴く';
+      var ul = document.getElementById('chips-' + current.getAttribute('data-key'));
+      if (ul) Array.prototype.forEach.call(ul.children, function (li) { li.classList.remove('on'); });
+      current = null;
+    }
+  }
+  function play(btn) {
+    var same = current === btn;
+    stop();
+    if (same) return;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { btn.textContent = 'このブラウザでは鳴らせません'; return; }
+    if (!ac) ac = new AC();
+    if (ac.state === 'suspended') ac.resume();
+    master = ac.createGain(); master.gain.value = 0.5; master.connect(ac.destination);
+    current = btn; btn.setAttribute('aria-pressed', 'true'); btn.textContent = '■ 止める';
+    var key = btn.getAttribute('data-key');
+    var t0 = ac.currentTime + 0.1, total, k;
+    if (key === 'intro') {
+      total = 11;
+      tone(440, t0, total, 'sine', 0.22);
+      for (k = 2; k <= 8; k++) tone(440 * k, t0 + 1.5 + (k - 2) * 0.5, total - 1.5 - (k - 2) * 0.5, 'sine', 0.22 / k);
+      for (k = 1; k <= 6; k++) tone(550 * k, t0 + 5.5, total - 5.5, 'sine', 0.15 / k);
+      for (k = 1; k <= 6; k++) tone(660 * k, t0 + 7.5, total - 7.5, 'sine', 0.15 / k);
+    } else {
+      var d = cardData[key];
+      var ul = document.getElementById('chips-' + key);
+      total = 0;
+      d.chords.forEach(function (ch, i) {
+        var s = ch.start * 0.5, len = ch.dur * 0.5;
+        total = Math.max(total, s + len);
+        tone(ch.bass, t0 + s, len, 'sine', 0.2);
+        ch.pad.forEach(function (pf) { tone(pf, t0 + s, len, 'triangle', 0.05); });
+        timers.push(setTimeout(function () {
+          Array.prototype.forEach.call(ul.children, function (li, j) { li.classList.toggle('on', j === i); });
+        }, (s + 0.1) * 1000));
+      });
+      d.mel.forEach(function (n) {
+        var s = n.start * 0.5, len = Math.min(n.dur * 0.5, total - s);
+        if (len > 0.02) tone(n.f, t0 + s, len, d.sine ? 'sine' : 'triangle', d.sine ? 0.16 : 0.13);
+      });
+    }
+    timers.push(setTimeout(stop, (total + 0.3) * 1000));
+  }
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('button.play') : null;
+    if (btn) play(btn);
+  });
+
+  // ---- 描き直し
+  drawAll();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawAll);
+  var rz = null;
+  window.addEventListener('resize', function () { clearTimeout(rz); rz = setTimeout(drawAll, 120); });
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', drawAll);
+  }
+  new MutationObserver(drawAll).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+})();
+</script>
+
+</body></html>
