@@ -1,0 +1,575 @@
+<title>音を視る シェーダー読本</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: 一本の縦スクロール。1フレームの流れ → シェーダー一覧 → 時間軸 → シーン別 → 注意点 */
+:root {
+  --bg: #F1F2F6;
+  --surface: #FFFFFF;
+  --fg: #1A1D33;
+  --muted: #565B78;
+  --line: #D5D8E4;
+  --band-a: #E4E6EF;
+  --band-b: #ECEEF4;
+  --coral: #BF4A28;
+  --coral-soft: rgba(191, 74, 40, 0.14);
+  --ink: #2B3A8F;
+  --ink-soft: rgba(43, 58, 143, 0.12);
+  --post: #7C8199;
+  --post-soft: rgba(124, 129, 153, 0.16);
+  --hl: rgba(191, 74, 40, 0.10);
+  --f-display: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif;
+  --f-body: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0B0C18; --surface: #14162A; --fg: #F2E9D8; --muted: #A4A7C0; --line: #2B2E4A;
+    --band-a: #1B1E36; --band-b: #161830;
+    --coral: #EC7A50; --coral-soft: rgba(236, 122, 80, 0.18);
+    --ink: #93A2FF; --ink-soft: rgba(147, 162, 255, 0.16);
+    --post: #8A8FAD; --post-soft: rgba(138, 143, 173, 0.18);
+    --hl: rgba(236, 122, 80, 0.12);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0B0C18; --surface: #14162A; --fg: #F2E9D8; --muted: #A4A7C0; --line: #2B2E4A;
+  --band-a: #1B1E36; --band-b: #161830;
+  --coral: #EC7A50; --coral-soft: rgba(236, 122, 80, 0.18);
+  --ink: #93A2FF; --ink-soft: rgba(147, 162, 255, 0.16);
+  --post: #8A8FAD; --post-soft: rgba(138, 143, 173, 0.18);
+  --hl: rgba(236, 122, 80, 0.12);
+  color-scheme: dark;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--f-body);
+  font-size: 15px;
+  line-height: 1.75;
+}
+.wrap {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 72px;
+  display: grid;
+  gap: 56px;
+}
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; line-height: 1.35; }
+h1 { font-size: clamp(2rem, 5vw, 3rem); font-weight: 700; letter-spacing: 0.08em; }
+h2 { font-size: 1.5rem; font-weight: 700; letter-spacing: 0.04em; }
+h3 { font-size: 1.12rem; font-weight: 700; }
+p { margin: 0; max-width: 68ch; }
+code, .mono { font-family: var(--f-mono); font-size: 0.88em; }
+code { background: var(--band-b); padding: 0.05em 0.35em; border-radius: 4px; }
+.muted { color: var(--muted); }
+.eyebrow { font-family: var(--f-mono); font-size: 0.75rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+section { display: grid; gap: 20px; min-width: 0; }
+.lead { display: grid; gap: 10px; }
+
+/* header */
+header { display: grid; gap: 16px; }
+.specline { font-family: var(--f-mono); font-size: 0.82rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px 20px; font-variant-numeric: tabular-nums; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 0.85rem; }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.sw { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
+.sw.add { background: var(--coral); }
+.sw.alpha { background: var(--ink); }
+.sw.post { background: var(--post); }
+
+/* pipeline */
+.pipe { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; counter-reset: step; }
+.pipe li { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 14px 16px; display: grid; gap: 6px; align-content: start; position: relative; min-width: 0; }
+.pipe li::before { counter-increment: step; content: counter(step); font-family: var(--f-mono); font-size: 0.75rem; color: var(--muted); }
+.pipe li.add { border-top: 3px solid var(--coral); }
+.pipe li.alpha { border-top: 3px solid var(--ink); }
+.pipe li.post { border-top: 3px solid var(--post); }
+.pipe .what { font-weight: 500; }
+.pipe .how { font-size: 0.86rem; color: var(--muted); }
+.blend { font-family: var(--f-mono); font-size: 0.75rem; color: var(--muted); }
+.note-line { font-size: 0.9rem; color: var(--muted); }
+
+/* shader cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+.card header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.card h3 { font-family: var(--f-mono); font-size: 1rem; font-weight: 500; letter-spacing: 0; }
+.tag { font-family: var(--f-mono); font-size: 0.7rem; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.tag.add { background: var(--coral-soft); color: var(--coral); }
+.tag.alpha { background: var(--ink-soft); color: var(--ink); }
+.tag.post { background: var(--post-soft); color: var(--post); }
+.tag.base { background: var(--band-b); color: var(--muted); }
+.card .role { font-weight: 500; }
+dl.kv { margin: 0; display: grid; grid-template-columns: 5.2em 1fr; gap: 4px 10px; font-size: 0.86rem; }
+dl.kv dt { color: var(--muted); }
+dl.kv dd { margin: 0; min-width: 0; }
+
+/* timeline */
+.tl-box { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: grid; gap: 14px; min-width: 0; }
+.tl-scroll { overflow-x: auto; }
+#tl { display: block; width: 100%; min-width: 760px; height: auto; }
+#tl text { font-family: var(--f-mono); fill: var(--fg); }
+#tl .lane-name { font-size: 11px; }
+#tl .axis { font-size: 10px; fill: var(--muted); }
+#tl .gridline { stroke: var(--line); stroke-width: 1; }
+#tl .band { cursor: pointer; }
+#tl .band rect { stroke: var(--bg); stroke-width: 1; }
+#tl .band:nth-child(odd) rect { fill: var(--band-a); }
+#tl .band:nth-child(even) rect { fill: var(--band-b); }
+#tl .band:hover rect, #tl .band:focus rect { fill: var(--hl); }
+#tl .band:focus { outline: none; }
+#tl .band:focus-visible rect { stroke: var(--coral); stroke-width: 2; }
+#tl .band text { font-size: 10px; fill: var(--muted); pointer-events: none; }
+#tl .seg.add { fill: var(--coral); }
+#tl .seg.alpha { fill: var(--ink); }
+#tl .seg.post { fill: var(--post); }
+#tl .seg.dim { opacity: 0.55; }
+#tl .seg-label { font-size: 9.5px; fill: var(--bg); pointer-events: none; }
+#tl .gap { fill: var(--fg); opacity: 0.08; }
+#tl .head { stroke: var(--fg); stroke-width: 1.5; }
+.scrub { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; }
+.scrub label { font-size: 0.85rem; color: var(--muted); }
+.scrub input { width: 100%; accent-color: var(--coral); }
+.scrub output { font-family: var(--f-mono); font-variant-numeric: tabular-nums; min-width: 5.5em; text-align: right; }
+.now { display: grid; gap: 8px; font-size: 0.9rem; }
+.now .sec { font-weight: 500; }
+.now ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.now li { font-size: 0.8rem; padding: 3px 10px; border-radius: 999px; font-family: var(--f-mono); }
+.now li.add { background: var(--coral-soft); color: var(--coral); }
+.now li.alpha { background: var(--ink-soft); color: var(--ink); }
+.now li.post { background: var(--post-soft); color: var(--post); }
+.now li.off { background: transparent; color: var(--muted); border: 1px dashed var(--line); }
+
+/* scenes */
+.scenes { display: grid; gap: 14px; }
+.scene { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; display: grid; grid-template-columns: 11rem 1fr; gap: 6px 22px; scroll-margin-top: 16px; transition: background-color 0.4s; min-width: 0; }
+.scene.flash { background: var(--hl); }
+.scene .when { display: grid; gap: 4px; align-content: start; }
+.scene .ch { font-family: var(--f-mono); font-size: 0.95rem; font-weight: 500; color: var(--coral); letter-spacing: 0.04em; }
+.scene .t { font-family: var(--f-mono); font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.scene .body { display: grid; gap: 10px; min-width: 0; }
+.scene .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.scene ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.scene li { max-width: 72ch; }
+.scene li b { font-family: var(--f-mono); font-weight: 500; font-size: 0.88em; }
+
+/* caveats */
+.caveats { margin: 0; padding-left: 1.2em; display: grid; gap: 8px; }
+.caveats li { max-width: 72ch; }
+footer { font-size: 0.82rem; color: var(--muted); }
+
+@media (max-width: 640px) {
+  .scene { grid-template-columns: 1fr; }
+  .scrub { grid-template-columns: 1fr auto; }
+  .scrub label { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene { transition: none; }
+  html { scroll-behavior: auto; }
+}
+</style>
+
+<div class="wrap">
+
+<header>
+  <div class="eyebrow">oto-wo-miru · mv/shaders.py</div>
+  <h1>音を視る シェーダー読本</h1>
+  <p>このMVの画面は、Python が用意した解析データと楽譜を、GLSL のシェーダーが色に変えて作っています。このページでは、9 つのシェーダーの役割と、曲のどの場面でどれがどう使われているかをまとめています。</p>
+  <div class="specline">
+    <span>1920 × 1080</span><span>60 fps</span><span>184 秒（92 小節、120 BPM、1 小節 = 2 秒）</span><span>GLSL 330 · moderngl</span>
+  </div>
+  <div class="legend" aria-label="色の凡例">
+    <span><i class="sw add"></i>加算で描く（光を足す）</span>
+    <span><i class="sw alpha"></i>半透明で重ねる（文字）</span>
+    <span><i class="sw post"></i>仕上げ（ぼかし・現像）</span>
+  </div>
+</header>
+
+<section aria-labelledby="h-frame">
+  <div class="lead">
+    <h2 id="h-frame">1 フレームの描き方</h2>
+    <p class="muted">毎フレーム、<code>MV.frame()</code>（<code>mv/video.py:262</code>）がこの順で描きます。表示されない場面では、そのシェーダーの描画自体を省きます。</p>
+  </div>
+  <ol class="pipe">
+    <li class="add"><span class="what">シーン用の画像を黒で消す</span><span class="how">半精度の浮動小数テクスチャ。1.0 を超える明るさも保存できる。</span><span class="blend">blend = ONE, ONE（加算）</span></li>
+    <li class="add"><span class="what">SPEC_FS → NOTE_FS</span><span class="how">描画範囲を枠（1740 × 700 px）に絞り、スペクトログラムと楽譜を描く。</span><span class="blend">viewport = PANEL</span></li>
+    <li class="add"><span class="what">TERRAIN_FS</span><span class="how">サビだけ。画面全体に地形を描く。</span><span class="blend">加算</span></li>
+    <li class="add"><span class="what">SCOPE_FS</span><span class="how">波形の線。全画面か右下の帯。</span><span class="blend">加算</span></li>
+    <li class="alpha"><span class="what">TEXT_FS / GLYPH_FS</span><span class="how">和文はその場で、英数字はためて最後にまとめて描く。</span><span class="blend">blend = SRC_ALPHA, ONE_MINUS_SRC_ALPHA</span></li>
+    <li class="post"><span class="what">BLUR_FS × 6 回</span><span class="how">1/2・1/4・1/8 の解像度で、横→縦の順にぼかす。</span><span class="blend">blend = ONE, ZERO（上書き）</span></li>
+    <li class="post"><span class="what">FINAL_FS</span><span class="how">にじみを足して現像し、8 bit の RGB にする。ffmpeg が上下反転して動画にする。</span><span class="blend">出力 = 8 bit RGB</span></li>
+  </ol>
+  <p class="note-line">文字も同じシーン用の画像に描かれるので、図形と同じようにぼかしがかかり、文字にもにじみが付きます。</p>
+</section>
+
+<section aria-labelledby="h-shaders">
+  <div class="lead">
+    <h2 id="h-shaders">シェーダー一覧</h2>
+    <p class="muted">行番号は <code>mv/shaders.py</code> のものです。</p>
+  </div>
+  <div class="cards">
+
+    <article class="card">
+      <header><h3>FULLSCREEN_VS + COMMON</h3><span class="tag base">土台</span></header>
+      <p class="role">画面を覆う三角形 1 枚と、共通の色の部品。</p>
+      <dl class="kv">
+        <dt>場所</dt><dd>3〜28 行</dd>
+        <dt>中身</dt><dd>頂点 (-1,-1) (3,-1) (-1,3) の三角形で画面を覆い、<code>uv</code> を 0〜1 で渡す。<code>COMMON</code> は定数色 <code>CORAL</code> <code>PAPER</code> <code>INK</code>、<code>lin()</code>（2.2 乗）、<code>palette()</code>（黒→藍→紫→珊瑚→生成り）。</dd>
+        <dt>使う側</dt><dd>全画面系の 5 つが <code>FULLSCREEN_VS</code> を使い、6 つが <code>COMMON</code> を先頭に連結する。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <header><h3>SPEC_FS</h3><span class="tag add">加算</span></header>
+      <p class="role">スペクトログラムを平面に描く。</p>
+      <dl class="kv">
+        <dt>場所</dt><dd>32〜83 行</dd>
+        <dt>入力</dt><dd>解析テクスチャ <code>u_spec</code>、カメラ <code>u_time</code> / <code>u_freq</code>、再生位置 <code>u_now</code>、レベル補正 <code>u_level</code></dd>
+        <dt>技法</dt><dd><code>uv</code> を時刻と log2(Hz) に変換し、強さを <code>palette()</code> で色にする。再生位置より左だけ描く。オクターブ・小節・拍の目盛りは「最寄りの整数までの距離」で引く。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <header><h3>NOTE_VS / NOTE_FS</h3><span class="tag add">加算</span></header>
+      <p class="role">楽譜の音符を角丸の四角でスペクトログラムに重ねる。</p>
+      <dl class="kv">
+        <dt>場所</dt><dd>231〜281 行</dd>
+        <dt>入力</dt><dd>音符ごとの (開始, 長さ, log2(Hz), 種類)。<code>SPEC_FS</code> と同じカメラ。</dd>
+        <dt>技法</dt><dd>インスタンシングで全音符を 1 回で描く。角丸の四角の距離関数から輪郭・塗り・光を作り、再生位置を過ぎたピクセルだけ明るくする。旋律が最も強い。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <header><h3>TERRAIN_FS</h3><span class="tag add">加算</span></header>
+      <p class="role">サビでスペクトログラムを奥行きのある地形に見せる。</p>
+      <dl class="kv">
+        <dt>場所</dt><dd>86〜195 行</dd>
+        <dt>入力</dt><dd><code>u_spec</code>、波形 <code>u_wave</code>、キック・旋律の強さ、モード切り替え <code>u_valley</code> / <code>u_warm</code></dd>
+        <dt>技法</dt><dd>過去の 110 本の線を手前から調べ、最初にピクセルを覆った線で止める（2.5D の隠れ面処理）。ループ内なので <code>textureLod</code> を使う。線に当たらなかった空には波形の輪を描く。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <header><h3>SCOPE_FS</h3><span class="tag add">加算</span></header>
+      <p class="role">波形をオシロスコープのような線で描く。</p>
+      <dl class="kv">
+        <dt>場所</dt><dd>198〜228 行</dd>
+        <dt>入力</dt><dd><code>u_wave</code>（2048 サンプル）、帯の位置と振幅 <code>u_rect</code>、表示する割合 <code>u_span</code></dd>
+        <dt>技法</dt><dd>左右 ±3 px の波形を折れ線にし、点と線分の距離の最小値から線とグローを作る。急な波形でも途切れない。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <header><h3>TEXT_VS / TEXT_FS</h3><span class="tag alpha">半透明</span></header>
+      <p class="role">和文の 1 行を、左から書かれていくように表示する。</p>
+      <dl class="kv">
+        <dt>場所</dt><dd>285〜308 行</dd>
+        <dt>入力</dt><dd>Pillow で文字列ごとに作った白黒画像、色、<code>u_wipe</code></dd>
+        <dt>技法</dt><dd>画像の濃さを不透明度にする。境目を 8% ぼかしたワイプは、0 で完全に隠れ 1 で完全に現れるよう範囲を広げてある。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <header><h3>GLYPH_VS / GLYPH_FS</h3><span class="tag alpha">半透明</span></header>
+      <p class="role">英数字・記号を全部まとめて 1 回で描く。</p>
+      <dl class="kv">
+        <dt>場所</dt><dd>311〜333 行</dd>
+        <dt>入力</dt><dd>文字アトラス（48 px）、文字ごとの (位置, アトラス上の位置, 色)</dd>
+        <dt>技法</dt><dd>テクスチャアトラス、インスタンシング、ミップマップ（このリポジトリで唯一）。縮小表示でも線がちらつかない。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <header><h3>BLUR_FS</h3><span class="tag post">仕上げ</span></header>
+      <p class="role">にじみ（ブルーム）用に画像をぼかす。</p>
+      <dl class="kv">
+        <dt>場所</dt><dd>336〜348 行</dd>
+        <dt>入力</dt><dd>前の段の画像、1 px 分の方向 <code>u_dir</code></dd>
+        <dt>技法</dt><dd>9 タップのガウスぼかしを、線形補間を利用して 5 回の読み取りにする。横と縦に分け、解像度を半分ずつ落として 3 段重ねる。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <header><h3>FINAL_FS</h3><span class="tag post">仕上げ</span></header>
+      <p class="role">1 フレームを現像して動画用の色にする。</p>
+      <dl class="kv">
+        <dt>場所</dt><dd>351〜376 行</dd>
+        <dt>入力</dt><dd>シーン、ぼかし 3 枚、露出 <code>u_exposure</code>、フェード <code>u_fade</code></dd>
+        <dt>技法</dt><dd>にじみ → 露出 → 周辺減光 → <code>c/(1+0.3c)</code> → ガンマ 1/2.2 → 黒の持ち上げ → 粒子 → フェード。</dd>
+      </dl>
+    </article>
+
+  </div>
+</section>
+
+<section aria-labelledby="h-timeline">
+  <div class="lead">
+    <h2 id="h-timeline">時間軸で見る</h2>
+    <p class="muted">各シェーダーが描かれている区間です。上の帯をクリックすると、下のシーン解説に移ります。区間の端はフェードを含むおおよその値です。薄い灰色の縦帯は、サビ直前に図形を消して暗転する区間（gap）です。</p>
+  </div>
+  <div class="tl-box">
+    <div class="tl-scroll">
+      <svg id="tl" viewBox="0 0 1000 360" role="img" aria-label="シェーダーごとの表示区間を示す時間軸"></svg>
+    </div>
+    <div class="scrub">
+      <label for="scrub">時刻を選ぶ</label>
+      <input id="scrub" type="range" min="0" max="184" step="0.1" value="92">
+      <output id="scrub-out" for="scrub">92.0 s</output>
+    </div>
+    <div class="now" aria-live="polite">
+      <div class="sec" id="now-sec"></div>
+      <ul id="now-list"></ul>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="h-scenes">
+  <div class="lead">
+    <h2 id="h-scenes">シーン別の使われ方</h2>
+    <p class="muted">章題は画面左上に出るもの（<code>mv/script.py</code> の <code>CHAPTERS</code>）です。値は <code>mv/video.py</code> の <code>camera()</code> と <code>frame()</code> から読み取っています。</p>
+  </div>
+  <div class="scenes" id="scenes"></div>
+</section>
+
+<section aria-labelledby="h-caveats">
+  <div class="lead">
+    <h2 id="h-caveats">読むときの注意点</h2>
+  </div>
+  <ul class="caveats">
+    <li><code>smoothstep(1.2, 0.0, d)</code> のように端を逆に書く書き方が多用されています。GLSL の公式リファレンスでは <code>edge0 ≥ edge1</code> の結果は未定義です。主要な GPU では期待どおり反転しますが、仕様上の保証はありません。</li>
+    <li><code>SPEC_FS</code> の <code>u_treble</code> は「字を書く場面で使う」とコメントされていますが、呼び出し側では常に <code>0.0</code> です。<code>TERRAIN_FS</code> の <code>line_color()</code> の引数 <code>z</code> も使われていません。</li>
+    <li><code>BLUR_FS</code> の横方向のパスは、読み込む画像が出力の 2 倍の解像度なので、線形補間を利用した重みの計算は近似になります。</li>
+    <li><code>TERRAIN_FS</code> の線の太さの補正（傾きで割る処理）は、谷モードでは横位置と周波数の対応が変わるので厳密ではありません。</li>
+    <li><code>GLYPH_FS</code> で一度に描ける文字は 12000 個までで、超えた分は表示されません。</li>
+  </ul>
+</section>
+
+<footer>リポジトリ philmist/oto-wo-miru のコミット 70ba503 時点のコードをもとに作成しています。</footer>
+
+</div>
+
+<script>
+(function () {
+  var TOTAL = 184;
+  var SECTIONS = [
+    { key: "silence",   ch: "00", name: "SILENCE", t0: 0,   t1: 8 },
+    { key: "sine",      ch: "01", name: "SINE",    t0: 8,   t1: 24 },
+    { key: "rhythm",    ch: "02", name: "PULSE",   t0: 24,  t1: 40 },
+    { key: "verse1",    ch: "03", name: "CHORD",   t0: 40,  t1: 56 },
+    { key: "verse2",    ch: "04", name: "LINE",    t0: 56,  t1: 72 },
+    { key: "prechorus", ch: "05", name: "ASCENT",  t0: 72,  t1: 80 },
+    { key: "chorus1",   ch: "06", name: "SONG",    t0: 80,  t1: 112 },
+    { key: "bridge",    ch: "07", name: "WRITE",   t0: 112, t1: 128 },
+    { key: "chorus2",   ch: "08", name: "SONG",    t0: 128, t1: 160 },
+    { key: "outro",     ch: "09", name: "RETURN",  t0: 160, t1: 176 },
+    { key: "tail",      ch: "10", name: "440 Hz",  t0: 176, t1: 184 }
+  ];
+  var GAPS = [[79.5, 80], [127.75, 128]];
+
+  var narration = [[1.2,4.2],[4.8,8.0],[8.6,11.8],[12.4,15.6],[16.0,19.6],[20.2,23.7],[24.3,27.7],[28.3,31.7],[32.3,35.7],[36.3,39.6],[40.5,47.5],[48.5,55.5],[56.5,63.5],[64.5,71.5],[72.5,78.8],[112.6,116.2],[123.7,127.4],[160.6,166.6],[168.4,171.7],[172.3,176.2]];
+  var lyrics = [[80.2,87.6],[88.2,95.6],[96.2,103.6],[104.2,111.4],[128.2,135.6],[136.2,143.6],[144.2,151.6],[152.2,159.4]];
+  var textSegs = narration.map(function (s) { return [s[0], s[1], "", "語り"]; })
+    .concat(lyrics.map(function (s) { return [s[0], s[1], "", "歌詞"]; }))
+    .concat([[176.9, 183.4, "", "タイトル"]]);
+
+  var LANES = [
+    { name: "SPEC_FS", grp: "add", segs: [[12, 79.5, "平面のスペクトログラム"], [111.7, 127.75, "紙に書く"], [159.6, 177.5, "還る"]] },
+    { name: "NOTE_FS", grp: "add", segs: [[40, 79.5, "楽譜"], [112.2, 115.7, ""], [124.3, 127.7, ""], [160, 176.5, "楽譜"]] },
+    { name: "TERRAIN_FS", grp: "add", segs: [[80, 112.3, "地形（斜めから）"], [128, 160.5, "地形（谷）"]] },
+    { name: "SCOPE_FS", grp: "add", segs: [[0.6, 13.2, "全画面"], [13.2, 79.5, "右下の帯"], [112.3, 127.75, "帯"], [160.5, 176.8, "帯"], [176.8, 183.6, "全画面"]] },
+    { name: "TEXT_FS", grp: "alpha", segs: textSegs },
+    { name: "GLYPH_FS", grp: "alpha", segs: [[1, 177.5, "章題・時刻・目盛り・注記", "HUD"], [178.2, 183.4, "", "クレジット"]], extra: [[2.4, 10.8, "", "数の列"]] },
+    { name: "BLUR_FS", grp: "post", segs: [[0, 184, "毎フレーム 6 回"]] },
+    { name: "FINAL_FS", grp: "post", segs: [[0, 184, "毎フレーム（0〜0.8 s と 183〜184 s でフェード）"]] }
+  ];
+
+  var SCENES = {
+    silence: { shaders: ["SCOPE_FS", "GLYPH_FS", "TEXT_FS", "FINAL_FS"], items: [
+      "無音の場面。画面いっぱいに平らな波形が引かれ、左下に語り「私には、耳がない。」が出る。",
+      "<b>SCOPE_FS</b> は全画面（幅いっぱい、振幅 150 px）。音がないので水平な線になる。",
+      "<b>GLYPH_FS</b>：<code>draw_numbers</code> が 2.4〜10.8 秒に、現在の波形のサンプル値を <code>+0.0000</code> の形で格子状に並べる。1/15 秒ごとに読む位置が進む。",
+      "<b>FINAL_FS</b>：<code>u_fade</code> が 0〜0.8 秒で 0 から 1 になり、黒から現れる。"
+    ]},
+    sine: { shaders: ["SCOPE_FS", "SPEC_FS", "GLYPH_FS", "TEXT_FS"], items: [
+      "8 秒から 440 Hz の正弦波が鳴る。<code>load_wave</code> が切り出し位置を 440 Hz の周期の整数倍に合わせるので、<b>SCOPE_FS</b> の波は止まって見える（20〜24.4 秒は 110 Hz の周期）。",
+      "12 秒から <b>SPEC_FS</b> が 1.2 秒かけて現れる。カメラは 110〜7000 Hz、時間幅 8 秒（再生位置の左に 72%、右に 28%）。",
+      "12〜13.2 秒で <b>SCOPE_FS</b> が右下の帯に縮む（<code>u_rect</code> と <code>u_span</code> を補間）。",
+      "<b>GLYPH_FS</b>：周波数の目盛り、小節番号、注記「440 Hz」「×2〜×8」「×5/4」「×3/2」がスペクトログラムと一緒に流れる。"
+    ]},
+    rhythm: { shaders: ["SPEC_FS", "SCOPE_FS", "GLYPH_FS", "TEXT_FS"], items: [
+      "22.5〜24 秒でカメラの周波数範囲が 30〜20000 Hz に広がる。キック（落ちる線）、ハイハット（7 kHz 以上の面）、クラップを同時に映すため。",
+      "23〜25 秒で <b>SPEC_FS</b> の <code>u_level</code> が下限 0.50→0.32、上限 0.76→0.88 に変わり、弱い音まで見えるようになる。",
+      "注記「kick」「hi-hat」「clap」「bass」。36 秒から右上にコード名と度数（<b>GLYPH_FS</b>、40 px）。"
+    ]},
+    verse1: { shaders: ["SPEC_FS", "NOTE_FS", "SCOPE_FS", "GLYPH_FS", "TEXT_FS"], items: [
+      "39〜41 秒でカメラが 50〜3600 Hz に寄る。和音の線を見分けやすい範囲。",
+      "40 秒から <b>NOTE_FS</b> が楽譜を重ねる。パッドは水色、ベースは青の角丸の四角で、再生位置を過ぎた部分から明るくなる。",
+      "語りの添え書きにコード進行（F#m7 → Dmaj7 → A → E）と度数が出る。"
+    ]},
+    verse2: { shaders: ["SPEC_FS", "NOTE_FS", "SCOPE_FS", "GLYPH_FS", "TEXT_FS"], items: [
+      "旋律が入る。<b>NOTE_FS</b> の種類 2（旋律）は珊瑚色で、強さ 2.2 と最も目立つ。",
+      "<b>SPEC_FS</b> の再生位置では、いま鳴っている旋律の高さが生成り色に光る。",
+      "56.5 秒に注記「melody」。"
+    ]},
+    prechorus: { shaders: ["SPEC_FS", "NOTE_FS", "SCOPE_FS", "TEXT_FS"], items: [
+      "72〜79.5 秒で時間幅が 8→11 秒に広がり、79 秒までに周波数範囲が 30〜20000 Hz に戻る。引きの画になる。",
+      "79.5〜80 秒は gap。<b>SPEC_FS</b>・<b>NOTE_FS</b>・<b>SCOPE_FS</b> が一瞬消えて暗転し、サビに入る。文字は gap の影響を受けない。"
+    ]},
+    chorus1: { shaders: ["TERRAIN_FS", "TEXT_FS", "GLYPH_FS", "FINAL_FS"], items: [
+      "<b>TERRAIN_FS</b> の通常モード：<code>u_valley = 0</code>（左が低音、右が高音）、<code>u_warm = 0</code>、過去 5.5 秒分を 110 本で並べる。<code>u_sway</code> がサビの間に sin で 1 往復し、斜めから眺めるように揺れる。地平線は 0.57→0.59 に少しずつ上がる。",
+      "旋律の音程の位置を珊瑚色のビームで照らし、空には波形の輪（半径 0.175）が昇る。",
+      "<b>SPEC_FS</b> と <b>SCOPE_FS</b> は描かれない。HUD の時刻の行も <code>(1 − terrain_a)</code> で消える。",
+      "<b>TEXT_FS</b>：歌詞を画面の中央上（y = 900、56 px）に 4 小節ごとに 1 行。",
+      "<b>FINAL_FS</b>：<code>u_exposure</code> がキックに合わせて最大 12% 明るく脈打つ（サビの間だけ）。"
+    ]},
+    bridge: { shaders: ["SPEC_FS", "NOTE_FS", "SCOPE_FS", "TEXT_FS", "GLYPH_FS"], items: [
+      "111.7 秒から <b>SPEC_FS</b> が戻る。",
+      "115.6〜116.1 秒でカメラが「紙」になる。表示する時刻が 116〜124 秒に固定されて流れなくなり、周波数は 640 Hz〜20 kHz。上限 <code>u_level.y</code> を 0.14 下げて明るめに表示する。",
+      "116.75 秒から 6.5 秒かけて、3.5〜15 kHz の音で「音を視る」の字が合成されている。<b>SPEC_FS</b> は再生位置より左だけを描くので、字が左から書かれていくように現れる。",
+      "字を邪魔しないよう、<b>NOTE_FS</b> は 115.7〜124.3 秒の間は消える。",
+      "127.75〜128 秒は再び gap で暗転する。"
+    ]},
+    chorus2: { shaders: ["TERRAIN_FS", "TEXT_FS", "GLYPH_FS", "FINAL_FS"], items: [
+      "<b>TERRAIN_FS</b> の谷モード：<code>u_valley = 1</code>（中央が高音、両側が低音の左右対称）、<code>u_warm = 1</code>（暖色になり、左右の定位で色を振る）、過去 7 秒分、山の高さ 0.38、揺れなし（正面）、輪の半径 0.19。",
+      "旋律のビームは左右対称に 2 か所に出る。",
+      "歌詞と露出の脈動は 1 回目のサビと同じ。"
+    ]},
+    outro: { shaders: ["SPEC_FS", "NOTE_FS", "SCOPE_FS", "TEXT_FS", "GLYPH_FS"], items: [
+      "159.6 秒から <b>SPEC_FS</b>、160 秒から <b>NOTE_FS</b> が戻る。カメラは 30〜20000 Hz。",
+      "172 秒以降、<b>SCOPE_FS</b> の切り出しを再び 440 Hz の周期に合わせる。",
+      "語り「線はほどけて、一本に戻る。」から「私には、視えました。」まで。"
+    ]},
+    tail: { shaders: ["SCOPE_FS", "TEXT_FS", "GLYPH_FS", "FINAL_FS"], items: [
+      "175.8〜177.8 秒で <b>SCOPE_FS</b> が全画面に戻る。<b>SPEC_FS</b> は 177.5 秒、<b>NOTE_FS</b> は 176.5 秒までに消え、HUD も 176〜177.5 秒で消える。",
+      "<b>TEXT_FS</b>：タイトル「音を視る」（132 px、字間 0.22）を 176.9〜183.4 秒に表示。",
+      "<b>GLYPH_FS</b>：クレジット 4 行が 0.25 秒ずつずれて現れる。",
+      "<b>SCOPE_FS</b> は 182.3〜183.6 秒で消え、<b>FINAL_FS</b> の <code>u_fade</code> が 183〜183.95 秒で 0 になる。"
+    ]}
+  };
+  var GROUP = {};
+  LANES.forEach(function (l) { GROUP[l.name] = l.grp; });
+
+  /* ---- scene cards ---- */
+  var host = document.getElementById("scenes");
+  SECTIONS.forEach(function (s) {
+    var d = SCENES[s.key];
+    var el = document.createElement("article");
+    el.className = "scene";
+    el.id = "scene-" + s.key;
+    var chips = d.shaders.map(function (n) { return '<span class="tag ' + GROUP[n] + '">' + n + "</span>"; }).join("");
+    var bars = (s.t0 / 2 + 1) + "〜" + (s.t1 / 2) + " 小節";
+    el.innerHTML =
+      '<div class="when"><span class="ch">' + s.ch + "  " + s.name + '</span><span class="t">' + s.t0 + "〜" + s.t1 + " 秒</span>" +
+      '<span class="t">' + bars + "</span></div>" +
+      '<div class="body"><div class="chips">' + chips + "</div><ul>" +
+      d.items.map(function (i) { return "<li>" + i + "</li>"; }).join("") + "</ul></div>";
+    host.appendChild(el);
+  });
+
+  /* ---- timeline ---- */
+  var NS = "http://www.w3.org/2000/svg";
+  var svg = document.getElementById("tl");
+  var X0 = 110, X1 = 990, BAND_Y = 18, BAND_H = 30, LANE_Y = 66, LANE_H = 22, LANE_GAP = 10;
+  function X(t) { return X0 + (X1 - X0) * t / TOTAL; }
+  function mk(tag, attrs, parent) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    (parent || svg).appendChild(e);
+    return e;
+  }
+  var lanesBottom = LANE_Y + LANES.length * (LANE_H + LANE_GAP);
+
+  for (var t = 0; t <= TOTAL; t += 20) {
+    mk("line", { x1: X(t), x2: X(t), y1: LANE_Y - 6, y2: lanesBottom, "class": "gridline" });
+    var tx = mk("text", { x: X(t), y: lanesBottom + 14, "text-anchor": "middle", "class": "axis" });
+    tx.textContent = t + " s";
+  }
+
+  var bands = mk("g", {});
+  SECTIONS.forEach(function (s) {
+    var g = mk("g", { "class": "band", tabindex: "0", role: "button", "aria-label": s.ch + " " + s.name + " " + s.t0 + "〜" + s.t1 + " 秒" }, bands);
+    mk("rect", { x: X(s.t0), y: BAND_Y, width: X(s.t1) - X(s.t0), height: BAND_H }, g);
+    var w = X(s.t1) - X(s.t0);
+    var lab = mk("text", { x: X(s.t0) + w / 2, y: BAND_Y + 19, "text-anchor": "middle" }, g);
+    lab.textContent = w > 70 ? s.ch + " " + s.name : s.ch;
+    function go() {
+      setTime((s.t0 + s.t1) / 2);
+      var card = document.getElementById("scene-" + s.key);
+      card.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+      card.classList.add("flash");
+      setTimeout(function () { card.classList.remove("flash"); }, 1200);
+    }
+    g.addEventListener("click", go);
+    g.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+  });
+  var bandLabel = mk("text", { x: X0 - 8, y: BAND_Y + 19, "text-anchor": "end", "class": "lane-name" });
+  bandLabel.textContent = "章";
+
+  GAPS.forEach(function (g) {
+    mk("rect", { x: X(g[0]) - 1, y: LANE_Y - 6, width: X(g[1]) - X(g[0]) + 2, height: lanesBottom - LANE_Y + 6, "class": "gap" });
+  });
+
+  LANES.forEach(function (lane, i) {
+    var y = LANE_Y + i * (LANE_H + LANE_GAP);
+    var nm = mk("text", { x: X0 - 8, y: y + 15, "text-anchor": "end", "class": "lane-name" });
+    nm.textContent = lane.name;
+    function draw(seg, dim) {
+      var r = mk("rect", { x: X(seg[0]), y: y, width: Math.max(1.5, X(seg[1]) - X(seg[0])), height: LANE_H, rx: 3, "class": "seg " + lane.grp + (dim ? " dim" : "") });
+      var title = document.createElementNS(NS, "title");
+      title.textContent = lane.name + "  " + seg[0] + "〜" + seg[1] + " 秒" + (seg[3] ? "  " + seg[3] : seg[2] ? "  " + seg[2] : "");
+      r.appendChild(title);
+      if (seg[2] && X(seg[1]) - X(seg[0]) > seg[2].length * 10 + 10) {
+        var tl = mk("text", { x: X(seg[0]) + 6, y: y + 15, "class": "seg-label" });
+        tl.textContent = seg[2];
+      }
+    }
+    lane.segs.forEach(function (s) { draw(s, lane.extra ? true : false); });
+    (lane.extra || []).forEach(function (s) { draw(s, false); });
+  });
+
+  var head = mk("line", { y1: BAND_Y - 4, y2: lanesBottom, "class": "head" });
+  svg.setAttribute("viewBox", "0 0 1000 " + (lanesBottom + 24));
+
+  /* ---- scrubber ---- */
+  var input = document.getElementById("scrub");
+  var out = document.getElementById("scrub-out");
+  var secEl = document.getElementById("now-sec");
+  var listEl = document.getElementById("now-list");
+  function setTime(t) {
+    input.value = t;
+    update();
+  }
+  function update() {
+    var t = parseFloat(input.value);
+    out.textContent = t.toFixed(1) + " s";
+    head.setAttribute("x1", X(t));
+    head.setAttribute("x2", X(t));
+    var s = SECTIONS.filter(function (s) { return t >= s.t0 && t < s.t1; })[0] || SECTIONS[SECTIONS.length - 1];
+    var inGap = GAPS.some(function (g) { return t >= g[0] && t < g[1]; });
+    secEl.textContent = s.ch + " " + s.name + "（" + s.t0 + "〜" + s.t1 + " 秒）" + (inGap ? "  gap：図形を消して暗転中" : "");
+    listEl.innerHTML = "";
+    LANES.forEach(function (lane) {
+      var all = lane.segs.concat(lane.extra || []);
+      var hits = all.filter(function (g) { return t >= g[0] && t < g[1]; });
+      var li = document.createElement("li");
+      if (hits.length) {
+        li.className = lane.grp;
+        var labels = hits.map(function (h) { return h[3] || h[2]; }).filter(Boolean);
+        li.textContent = lane.name + (labels.length ? "：" + labels.join("・") : "");
+      } else {
+        li.className = "off";
+        li.textContent = lane.name;
+      }
+      listEl.appendChild(li);
+    });
+  }
+  input.addEventListener("input", update);
+  update();
+})();
+</script>
