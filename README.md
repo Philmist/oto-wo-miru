@@ -59,6 +59,43 @@ uv run python -m mv.video still 121.5       # 1コマを画像にする
 | `mv/shaders.py` | GLSL シェーダ |
 | `mv/video.py` | 場面の進行と描画、書き出し |
 
+## ブラウザ版（`web/`）
+
+同じ曲と映像を、TypeScript と WebGL2 で書き直したものです。録画した動画は配りません。
+ページを開くと、ブラウザの中で曲を合成し、解析し、その結果を毎フレーム描きます。
+デスクトップ PC（WebGL2 と `EXT_color_buffer_float` が使える GPU）向けで、準備には十数秒かかります。
+
+Python 版と同じ曲を別の形で実装したもので、出力は一致しません。
+ノイズの乱数列やフィルタの計算順が違うためで、曲としては同じものです。
+
+必要なものは Node.js です。
+
+```sh
+cd web
+npm install
+npm run dev        # 開発用サーバ
+npm run build      # dist/ に静的ファイルを書き出す
+npm run bench      # ブラウザを使わずに合成と解析の時間を測る
+```
+
+`dist/` の中身をそのまま GitHub Pages や Cloudflare Pages に置けば動きます。
+パスはすべて相対なので、サブディレクトリに置いても構いません。
+
+`web/public/fonts/` のフォントは、使う字だけを残した woff2 です。文言を変えたら作り直してください。
+
+```sh
+uv run --with fonttools --with brotli python web/scripts/subset_fonts.py
+```
+
+| ファイル | 役割 |
+|---|---|
+| `web/src/song.ts`, `score.ts`, `script.ts` | 楽譜と、画面に出すことば |
+| `web/src/dsp/` | 音の部品、楽器と編曲、ミックス、解析 |
+| `web/src/workers/` | 合成・ミックス・解析を並列に動かす Web Worker |
+| `web/src/pipeline.ts` | ローディングの段取り |
+| `web/src/render/` | シェーダ、文字、場面の進行と描画 |
+| `web/src/player.ts` | 音の再生と、映像が読む時計 |
+
 ## 制約
 
 - 使うソフトはすべて無料の OSS です（Python, numpy, scipy, matplotlib, Pillow, moderngl, ffmpeg）。
